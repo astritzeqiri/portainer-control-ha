@@ -12,7 +12,7 @@ function StackDetailPage({ stackId, onBack }) {
   const loadContainers = useCallback(async () => {
     setError('');
     try {
-      const res = await fetch(`/stacks/${stackId}/containers`);
+      const res = await fetch(`stacks/${stackId}/containers`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to load containers');
       setStack(json.stack || null);
@@ -30,7 +30,7 @@ function StackDetailPage({ stackId, onBack }) {
   }, [loadContainers]);
 
   useEffect(() => {
-    const es = new EventSource('/events');
+    const es = new EventSource('events');
     es.addEventListener('state', () => loadContainers());
     return () => es.close();
   }, [loadContainers]);
@@ -39,7 +39,7 @@ function StackDetailPage({ stackId, onBack }) {
     setBusyAction({ containerId, action });
     setError('');
     try {
-      const res = await fetch(`/containers/${containerId}/${action}`, { method: 'POST' });
+      const res = await fetch(`containers/${containerId}/${action}`, { method: 'POST' });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || 'Action failed');
       await loadContainers();

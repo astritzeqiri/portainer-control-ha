@@ -14,7 +14,7 @@ function App() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/stacks');
+      const res = await fetch('stacks');
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to load stacks');
       setEndpointId(json.endpointId ?? null);
@@ -33,7 +33,7 @@ function App() {
   }, [selectedStackId, loadStacks]);
 
   useEffect(() => {
-    const es = new EventSource('/events');
+    const es = new EventSource('events');
     es.addEventListener('state', () => {
       if (selectedStackId == null) {
         loadStacks();
