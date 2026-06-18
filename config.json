@@ -1,0 +1,54 @@
+{
+	"name": "Portainer Control",
+	"version": "0.1.0",
+	"slug": "portainer_control_js",
+	"description": "List & control Portainer stacks and containers from Home Assistant (Node/Express).",
+	"arch": ["aarch64", "amd64"],
+	"startup": "services",
+	"ingress": true,
+	"ingress_port": 8080,
+	"panel_icon": "mdi:docker",
+	"init": false,
+	"ports": { "8080/tcp": null },
+	"ports_description": { "8080/tcp": "Web UI (not needed with Ingress)" },
+	"options": {
+		"portainer_base_url": "http://portainer.local:9000",
+		"endpoint_id": 0,
+		"verify_ssl": true,
+		"auth": {
+			"mode": "password",
+			"username": "",
+			"password": "",
+			"token": "",
+			"api_key": ""
+		},
+		"mqtt": {
+			"enabled": false,
+			"url": "mqtt://mqtt.local:1883",
+			"username": "",
+			"password": "",
+			"discovery_prefix": "homeassistant",
+			"base_topic": "portainer_control"
+		}
+	},
+	"schema": {
+		"portainer_base_url": "str",
+		"endpoint_id": "int",
+		"verify_ssl": "bool",
+		"auth": {
+			"mode": "list(token|password|api_key)",
+			"username": "str?",
+			"password": "str?",
+			"token": "str?",
+			"api_key": "str?"
+		},
+		"mqtt": {
+			"enabled": "bool",
+			"url": "str",
+			"username": "str?",
+			"password": "str?",
+			"discovery_prefix": "str",
+			"base_topic": "str"
+		}
+	}
+}
