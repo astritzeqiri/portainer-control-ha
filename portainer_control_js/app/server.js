@@ -3,7 +3,15 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import axios from 'axios';
-import { initMqtt } from './mqtt.js';
+import { initMqtt, publishContainerState, enableContainerMqtt, disableContainerMqtt } from './mqtt.js';
+import {
+  defaultDisplayName,
+  getAllSelections,
+  getSelection,
+  getSelectionsForStack,
+  upsertSelection,
+  updateDisplayName
+} from './mqtt-selections.js';
 
 const app = express();
 app.use(express.json());
@@ -212,6 +220,36 @@ async function resolveEndpointId() {
   return cachedEndpointId;
 }
 
+function withMqttMeta(container, stack) {
+  const selection = getSelection(container.id);
+  const stackName = stack?.name || '';
+  return {
+    ...container,
+    mqtt: {
+      enabled: !!selection?.enabled,
+      displayName: selection?.displayName || defaultDisplayName(stackName, container.name)
+    }
+  };
+}
+
+async function fetchContainerState(containerId) {
+  const endpointId = await resolveEndpointId();
+  const containers = await portainerGet(`/api/endpoints/${endpointId}/docker/containers/json`, { all: 1 });
+  const list = Array.isArray(containers) ? containers : [];
+  const match = list.find((item) => item.Id === containerId);
+  return match?.State || 'unknown';
+}
+
+async function publishMqttStatesForStack(stackId, containers) {
+  const selections = getSelectionsForStack(stackId);
+  for (const entry of selections) {
+    const container = containers.find((item) => item.id === entry.containerId);
+    if (container) {
+      publishContainerState(entry, container.state);
+    }
+  }
+}
+
 const sseClients = new Set();
 
 function sseBroadcast(eventName, data) {
@@ -310,13 +348,58 @@ app.get('/stacks/:id/containers', async (req, res) => {
       return res.status(404).json({ error: 'Stack not found' });
     }
     const rawContainers = await fetchContainersForProject(endpointId, rawStack.Name);
+    const stack = normalizeStack(rawStack);
+    const containers = rawContainers.map(normalizeContainer);
+    const enriched = containers.map((container) => withMqttMeta(container, stack));
+    publishMqttStatesForStack(stackId, enriched);
     res.json({
       endpointId,
-      stack: normalizeStack(rawStack),
-      containers: rawContainers.map(normalizeContainer)
+      stack,
+      containers: enriched
     });
   } catch (e) {
     res.status(500).json({ error: String(e?.message || e) });
+  }
+});
+
+app.get('/mqtt/status', (req, res) => {
+  res.json({ enabled: !!getOpts().mqtt?.enabled });
+});
+
+app.get('/mqtt/selections', (req, res) => {
+  try {
+    const stackId = req.query.stackId != null ? Number(req.query.stackId) : null;
+    const selections = stackId != null && Number.isFinite(stackId)
+      ? getSelectionsForStack(stackId)
+      : getAllSelections();
+    res.json({ selections });
+  } catch (e) {
+    res.status(500).json({ error: String(e?.message || e) });
+  }
+});
+
+app.put('/mqtt/selections', (req, res) => {
+  try {
+    const previous = getSelection(req.body?.containerId);
+    const entry = upsertSelection(req.body || {});
+    if (entry?.enabled) {
+      enableContainerMqtt(entry, req.body?.state || 'unknown');
+    } else if (previous) {
+      disableContainerMqtt(previous);
+    }
+    res.json({ ok: true, entry });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.patch('/mqtt/selections/:containerId/display-name', (req, res) => {
+  try {
+    const entry = updateDisplayName(req.params.containerId, req.body?.displayName);
+    enableContainerMqtt(entry, req.body?.state || 'unknown');
+    res.json({ ok: true, entry });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
@@ -350,6 +433,8 @@ app.post('/containers/:id/start', async (req, res) => {
     await portainerPost(`/api/endpoints/${endpointId}/docker/containers/${req.params.id}/start`);
     bumpStateVersion();
     sseBroadcast('state', { type: 'container', id: req.params.id, status: 'running' });
+    const entry = getSelection(req.params.id);
+    if (entry) publishContainerState(entry, 'running');
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -362,6 +447,8 @@ app.post('/containers/:id/stop', async (req, res) => {
     await portainerPost(`/api/endpoints/${endpointId}/docker/containers/${req.params.id}/stop`);
     bumpStateVersion();
     sseBroadcast('state', { type: 'container', id: req.params.id, status: 'stopped' });
+    const entry = getSelection(req.params.id);
+    if (entry) publishContainerState(entry, 'exited');
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -374,6 +461,8 @@ app.post('/containers/:id/restart', async (req, res) => {
     await portainerPost(`/api/endpoints/${endpointId}/docker/containers/${req.params.id}/restart`);
     bumpStateVersion();
     sseBroadcast('state', { type: 'container', id: req.params.id, status: 'running' });
+    const entry = getSelection(req.params.id);
+    if (entry) publishContainerState(entry, 'running');
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -463,6 +552,13 @@ app.get('/', async (req, res) => {
 const PORT = 8080;
 app.listen(PORT, '0.0.0.0', () => console.log(`Portainer Control JS listening on ${PORT}`));
 
-initMqtt({ getOpts });
+initMqtt({
+  getOpts,
+  resolveEndpointId,
+  portainerPost,
+  sseBroadcast,
+  bumpStateVersion,
+  getStateForContainer: fetchContainerState
+});
 
 export { sseBroadcast, bumpStateVersion, portainerGet, resolveEndpointId };

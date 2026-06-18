@@ -102,6 +102,48 @@ th {
   font-size: 0.9rem;
 }
 
+.notice {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #1e3a5f;
+  color: #bfdbfe;
+  font-size: 0.9rem;
+}
+
+.container-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.display-name-input {
+  width: 100%;
+  max-width: 260px;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  background: #111827;
+  color: #f3f4f6;
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+
+.ha-cell {
+  width: 72px;
+}
+
+.ha-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ha-toggle input {
+  accent-color: #2563eb;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

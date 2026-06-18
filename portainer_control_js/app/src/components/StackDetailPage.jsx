@@ -8,6 +8,8 @@ function StackDetailPage({ stackId, onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyAction, setBusyAction] = useState(null);
+  const [mqttBusyId, setMqttBusyId] = useState('');
+  const [mqttAvailable, setMqttAvailable] = useState(false);
 
   const loadContainers = useCallback(async () => {
     setError('');
@@ -30,10 +32,82 @@ function StackDetailPage({ stackId, onBack }) {
   }, [loadContainers]);
 
   useEffect(() => {
+    fetch('mqtt/status')
+      .then((res) => res.json())
+      .then((json) => setMqttAvailable(!!json.enabled))
+      .catch(() => setMqttAvailable(false));
+  }, []);
+
+  useEffect(() => {
     const es = new EventSource('events');
     es.addEventListener('state', () => loadContainers());
     return () => es.close();
   }, [loadContainers]);
+
+  function updateContainerMqtt(containerId, mqttPatch) {
+    setContainers((current) =>
+      current.map((item) =>
+        item.id === containerId
+          ? { ...item, mqtt: { ...item.mqtt, ...mqttPatch } }
+          : item
+      )
+    );
+  }
+
+  async function handleMqttToggle(container, enabled) {
+    if (!stack) return;
+    setMqttBusyId(container.id);
+    setError('');
+    try {
+      const res = await fetch('mqtt/selections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          containerId: container.id,
+          stackId: stack.id,
+          stackName: stack.name,
+          containerName: container.name,
+          enabled,
+          displayName: container.mqtt?.displayName,
+          state: container.state
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to update Home Assistant selection');
+      updateContainerMqtt(container.id, {
+        enabled,
+        displayName: json.entry?.displayName || container.mqtt?.displayName
+      });
+    } catch (e) {
+      setError(String(e?.message || e));
+      await loadContainers();
+    } finally {
+      setMqttBusyId('');
+    }
+  }
+
+  async function handleDisplayNameChange(container, displayName, save) {
+    updateContainerMqtt(container.id, { displayName });
+    if (!save || !container.mqtt?.enabled) return;
+
+    setMqttBusyId(container.id);
+    setError('');
+    try {
+      const res = await fetch(`mqtt/selections/${encodeURIComponent(container.id)}/display-name`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName, state: container.state })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to update entity name');
+      updateContainerMqtt(container.id, { displayName: json.entry?.displayName || displayName });
+    } catch (e) {
+      setError(String(e?.message || e));
+      await loadContainers();
+    } finally {
+      setMqttBusyId('');
+    }
+  }
 
   async function handleAction(containerId, action) {
     setBusyAction({ containerId, action });
@@ -61,6 +135,16 @@ function StackDetailPage({ stackId, onBack }) {
         {stack?.status ? <StatusBadge value={stack.status} /> : null}
       </nav>
 
+      {!mqttAvailable ? (
+        <div className="notice">
+          MQTT is disabled in add-on configuration. Enable it to expose containers in Home Assistant.
+        </div>
+      ) : (
+        <div className="notice">
+          Check HA to expose a container in Home Assistant. Each selected container creates 4 entities: Status, Start, Stop, Restart.
+        </div>
+      )}
+
       {error ? <div className="alert">{error}</div> : null}
 
       {loading ? (
@@ -76,6 +160,7 @@ function StackDetailPage({ stackId, onBack }) {
                   <th>Name</th>
                   <th>Image</th>
                   <th>State</th>
+                  <th>HA</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -84,8 +169,13 @@ function StackDetailPage({ stackId, onBack }) {
                   <ContainerRow
                     key={container.id}
                     container={container}
+                    stack={stack}
+                    mqttAvailable={mqttAvailable}
                     busyAction={busyAction}
+                    mqttBusyId={mqttBusyId}
                     onAction={handleAction}
+                    onMqttToggle={handleMqttToggle}
+                    onDisplayNameChange={handleDisplayNameChange}
                   />
                 ))}
               </tbody>
