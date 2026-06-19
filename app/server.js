@@ -20,7 +20,7 @@ const OPTIONS_PATH = '/data/options.json';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_CONFIG_PATH = path.join(__dirname, 'config.json');
-const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/astritzeqiri/portainer-control-ha/main/portainer_control_js/config.json';
+const UPDATE_CHECK_URL = '';
 
 function getOpts() {
   return JSON.parse(fs.readFileSync(OPTIONS_PATH, 'utf-8'));
