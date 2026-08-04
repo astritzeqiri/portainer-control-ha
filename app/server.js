@@ -130,6 +130,7 @@ async function portainerCall(method, urlPath, body, params) {
 
 const portainerGet = (p, params) => portainerCall('GET', p, undefined, params);
 const portainerPost = (p, b = {}, params) => portainerCall('POST', p, b, params);
+const portainerPut = (p, b = {}, params) => portainerCall('PUT', p, b, params);
 
 function stackStatusLabel(stack) {
   if (stack?.Status === 1) return 'active';
@@ -421,6 +422,45 @@ app.post('/stacks/:id/stop', async (req, res) => {
     await portainerPost(`/api/stacks/${req.params.id}/stop`, {}, { endpointId });
     bumpStateVersion();
     sseBroadcast('state', { type: 'stack', id: Number(req.params.id), status: 'stopped' });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.post('/stacks/:id/update', async (req, res) => {
+  try {
+    const stackId = Number(req.params.id);
+    if (!Number.isFinite(stackId)) {
+      return res.status(400).json({ ok: false, error: 'Invalid stack id' });
+    }
+    const pullImage = !!req.body?.pullImage;
+    const endpointId = await resolveEndpointId();
+
+    const stack = await portainerGet(`/api/stacks/${stackId}`, { endpointId });
+    if (!stack?.Id) {
+      return res.status(404).json({ ok: false, error: 'Stack not found' });
+    }
+
+    const fileRes = await portainerGet(`/api/stacks/${stackId}/file`);
+    const stackFileContent = fileRes?.StackFileContent;
+    if (!stackFileContent) {
+      throw new Error('Unable to read stack file content');
+    }
+
+    await portainerPut(
+      `/api/stacks/${stackId}`,
+      {
+        StackFileContent: stackFileContent,
+        Env: Array.isArray(stack.Env) ? stack.Env : [],
+        Prune: false,
+        PullImage: pullImage
+      },
+      { endpointId }
+    );
+
+    bumpStateVersion();
+    sseBroadcast('state', { type: 'stack', id: stackId, status: 'running' });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
