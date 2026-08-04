@@ -6,6 +6,7 @@ A Home Assistant add-on to control Portainer stacks and containers. View status,
 
 - View all stacks and containers with their status
 - Start/stop/restart stacks and individual containers
+- Update a stack, with an optional re-pull image and redeploy
 - MQTT integration for Home Assistant
 - Real-time updates via Server-Sent Events
 

@@ -10,6 +10,9 @@ function StackDetailPage({ stackId, onBack }) {
   const [busyAction, setBusyAction] = useState(null);
   const [mqttBusyId, setMqttBusyId] = useState('');
   const [mqttAvailable, setMqttAvailable] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [pullImage, setPullImage] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   const loadContainers = useCallback(async () => {
     setError('');
@@ -109,6 +112,37 @@ function StackDetailPage({ stackId, onBack }) {
     }
   }
 
+  function openUpdateModal() {
+    setPullImage(false);
+    setShowUpdateModal(true);
+  }
+
+  function closeUpdateModal() {
+    if (updating) return;
+    setShowUpdateModal(false);
+  }
+
+  async function handleUpdateStack() {
+    if (!stack) return;
+    setUpdating(true);
+    setError('');
+    try {
+      const res = await fetch(`stacks/${stack.id}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pullImage })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to update the stack');
+      setShowUpdateModal(false);
+      await loadContainers();
+    } catch (e) {
+      setError(String(e?.message || e));
+    } finally {
+      setUpdating(false);
+    }
+  }
+
   async function handleAction(containerId, action) {
     setBusyAction({ containerId, action });
     setError('');
@@ -133,6 +167,14 @@ function StackDetailPage({ stackId, onBack }) {
         <span>/</span>
         <span>{stack?.name || `Stack ${stackId}`}</span>
         {stack?.status ? <StatusBadge value={stack.status} /> : null}
+        <button
+          type="button"
+          className="btn btn-small stack-update-btn"
+          disabled={!stack || updating}
+          onClick={openUpdateModal}
+        >
+          Update the stack
+        </button>
       </nav>
 
       {!mqttAvailable ? (
@@ -183,6 +225,58 @@ function StackDetailPage({ stackId, onBack }) {
           )}
         </section>
       )}
+
+      {showUpdateModal ? (
+        <div className="modal-overlay" onClick={closeUpdateModal}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-stack-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={closeUpdateModal}
+              disabled={updating}
+              aria-label="Close"
+            >
+              ×
+            </button>
+            <div className="modal-icon" aria-hidden="true">⚠️</div>
+            <h2 id="update-stack-title" className="modal-title">Are you sure?</h2>
+            <p className="modal-text">Do you want to force an update of the stack?</p>
+            <label className="modal-toggle">
+              <span>Re-pull image and redeploy</span>
+              <input
+                type="checkbox"
+                checked={pullImage}
+                disabled={updating}
+                onChange={(event) => setPullImage(event.target.checked)}
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={closeUpdateModal}
+                disabled={updating}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleUpdateStack}
+                disabled={updating}
+              >
+                {updating ? 'Updating…' : 'Update'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
