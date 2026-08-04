@@ -1,6 +1,7 @@
 import fs from 'fs';
 
 const SELECTIONS_PATH = '/data/mqtt_selections.json';
+const STACK_SELECTIONS_PATH = '/data/mqtt_stack_selections.json';
 
 function readStore() {
   try {
@@ -83,5 +84,74 @@ export function updateDisplayName(containerId, displayName) {
   if (!entry) throw new Error('Selection not found');
   entry.displayName = String(displayName || '').trim() || defaultDisplayName(entry.stackName, entry.containerName);
   writeStore(store);
+  return entry;
+}
+
+function readStackStore() {
+  try {
+    const raw = fs.readFileSync(STACK_SELECTIONS_PATH, 'utf-8');
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' ? data : { entries: {} };
+  } catch {
+    return { entries: {} };
+  }
+}
+
+function writeStackStore(data) {
+  fs.writeFileSync(STACK_SELECTIONS_PATH, JSON.stringify(data, null, 2));
+}
+
+export function defaultStackDisplayName(stackName) {
+  return titleCase(stackName);
+}
+
+export function stackObjectIdForEntry(entry) {
+  const stack = String(entry.stackName || 'stack').toLowerCase();
+  return `stack_${stack}`.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
+export function getAllStackSelections() {
+  const store = readStackStore();
+  return Object.values(store.entries || {});
+}
+
+export function getStackSelection(stackId) {
+  const store = readStackStore();
+  return store.entries?.[String(stackId)] || null;
+}
+
+export function upsertStackSelection(payload) {
+  const stackId = Number(payload.stackId);
+  if (!Number.isFinite(stackId)) throw new Error('stackId is required');
+
+  const store = readStackStore();
+  if (!store.entries) store.entries = {};
+
+  const stackName = String(payload.stackName || '').trim();
+  const displayName = String(payload.displayName || '').trim()
+    || defaultStackDisplayName(stackName);
+  const key = String(stackId);
+
+  if (payload.enabled) {
+    store.entries[key] = {
+      stackId,
+      stackName,
+      displayName,
+      enabled: true
+    };
+  } else {
+    delete store.entries[key];
+  }
+
+  writeStackStore(store);
+  return store.entries[key] || null;
+}
+
+export function updateStackDisplayName(stackId, displayName) {
+  const store = readStackStore();
+  const entry = store.entries?.[String(stackId)];
+  if (!entry) throw new Error('Stack selection not found');
+  entry.displayName = String(displayName || '').trim() || defaultStackDisplayName(entry.stackName);
+  writeStackStore(store);
   return entry;
 }

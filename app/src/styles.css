@@ -189,6 +189,18 @@ th {
   margin-left: auto;
 }
 
+.stack-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stack-controls .display-name-input {
+  max-width: 320px;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

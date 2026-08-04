@@ -1,6 +1,6 @@
 {
 	"name": "Portainer Control",
-	"version": "0.1.5",
+	"version": "0.1.6",
 	"slug": "portainer_control_js",
 	"description": "List & control Portainer stacks and containers from Home Assistant (Node/Express).",
 	"arch": ["aarch64", "amd64"],

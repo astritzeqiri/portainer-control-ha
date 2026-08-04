@@ -13,6 +13,7 @@ function StackDetailPage({ stackId, onBack }) {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [pullImage, setPullImage] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [stackMqttBusy, setStackMqttBusy] = useState(false);
 
   const loadContainers = useCallback(async () => {
     setError('');
@@ -143,6 +144,64 @@ function StackDetailPage({ stackId, onBack }) {
     }
   }
 
+  function updateStackMqtt(mqttPatch) {
+    setStack((current) =>
+      current ? { ...current, mqtt: { ...current.mqtt, ...mqttPatch } } : current
+    );
+  }
+
+  async function handleStackMqttToggle(enabled) {
+    if (!stack) return;
+    setStackMqttBusy(true);
+    setError('');
+    try {
+      const res = await fetch('mqtt/stack-selections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stackId: stack.id,
+          stackName: stack.name,
+          enabled,
+          displayName: stack.mqtt?.displayName
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to update Home Assistant selection');
+      updateStackMqtt({
+        enabled,
+        displayName: json.entry?.displayName || stack.mqtt?.displayName
+      });
+    } catch (e) {
+      setError(String(e?.message || e));
+      await loadContainers();
+    } finally {
+      setStackMqttBusy(false);
+    }
+  }
+
+  async function handleStackDisplayNameChange(displayName, save) {
+    updateStackMqtt({ displayName });
+    if (!save || !stack?.mqtt?.enabled) return;
+
+    setStackMqttBusy(true);
+    setError('');
+    try {
+      const res = await fetch(`mqtt/stack-selections/${encodeURIComponent(stack.id)}/display-name`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to update entity name');
+      updateStackMqtt({ displayName: json.entry?.displayName || displayName });
+    } catch (e) {
+      setError(String(e?.message || e));
+      await loadContainers();
+    } finally {
+      setStackMqttBusy(false);
+    }
+  }
+
   async function handleAction(containerId, action) {
     setBusyAction({ containerId, action });
     setError('');
@@ -177,13 +236,40 @@ function StackDetailPage({ stackId, onBack }) {
         </button>
       </nav>
 
+      <div className="stack-controls">
+        <label
+          className="ha-toggle"
+          title={mqttAvailable ? 'Expose stack update buttons in Home Assistant via MQTT' : 'Enable MQTT in add-on configuration'}
+        >
+          <input
+            type="checkbox"
+            checked={!!stack?.mqtt?.enabled}
+            disabled={!stack || !mqttAvailable || stackMqttBusy}
+            onChange={(event) => handleStackMqttToggle(event.target.checked)}
+          />
+          <span>Expose stack update in Home Assistant</span>
+        </label>
+        {stack?.mqtt?.enabled ? (
+          <input
+            type="text"
+            className="display-name-input"
+            value={stack.mqtt.displayName || ''}
+            disabled={stackMqttBusy}
+            onChange={(event) => handleStackDisplayNameChange(event.target.value, false)}
+            onBlur={(event) => handleStackDisplayNameChange(event.target.value, true)}
+            aria-label={`Home Assistant name for stack ${stack.name}`}
+          />
+        ) : null}
+      </div>
+
       {!mqttAvailable ? (
         <div className="notice">
-          MQTT is disabled in add-on configuration. Enable it to expose containers in Home Assistant.
+          MQTT is disabled in add-on configuration. Enable it to expose stacks and containers in Home Assistant.
         </div>
       ) : (
         <div className="notice">
           Check HA to expose a container in Home Assistant. Each selected container creates 4 entities: Status, Start, Stop, Restart.
+          Enabling “Expose stack update” adds 2 buttons: Update, and Update (re-pull image).
         </div>
       )}
 

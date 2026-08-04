@@ -1,5 +1,10 @@
 import mqtt from 'mqtt';
-import { getAllSelections, objectIdForEntry } from './mqtt-selections.js';
+import {
+  getAllSelections,
+  objectIdForEntry,
+  getAllStackSelections,
+  stackObjectIdForEntry
+} from './mqtt-selections.js';
 
 let mqttClient = null;
 let getOptsRef = () => ({});
@@ -7,6 +12,7 @@ let resolveEndpointIdRef = null;
 let portainerPostRef = null;
 let sseBroadcastRef = () => {};
 let bumpStateVersionRef = () => {};
+let updateStackRef = null;
 
 export function getClient() {
   return mqttClient;
@@ -111,6 +117,67 @@ function removeDiscovery(entry) {
   publish(topics.statusState, '', true, 1);
 }
 
+function stackEntityTopics(objectId) {
+  const base = baseTopic();
+  return {
+    updateCommand: `${base}/button/${objectId}_update/set`,
+    updateRepullCommand: `${base}/button/${objectId}_update_repull/set`,
+    updateDiscovery: `${discoveryPrefix()}/button/portainer_control/${objectId}_update/config`,
+    updateRepullDiscovery: `${discoveryPrefix()}/button/portainer_control/${objectId}_update_repull/config`
+  };
+}
+
+function stackDeviceForEntry(entry, objectId) {
+  return {
+    identifiers: [`portainer_control_${objectId}`],
+    name: entry.displayName,
+    manufacturer: 'Portainer Control',
+    model: entry.stackName
+  };
+}
+
+function publishStackDiscovery(entry) {
+  const objectId = stackObjectIdForEntry(entry);
+  const topics = stackEntityTopics(objectId);
+  const device = stackDeviceForEntry(entry, objectId);
+  const availability = [{ topic: availabilityTopic() }];
+
+  publish(topics.updateDiscovery, {
+    name: `${entry.displayName} Update`,
+    unique_id: `portainer_control_${objectId}_update`,
+    command_topic: topics.updateCommand,
+    availability,
+    device,
+    icon: 'mdi:update'
+  }, true, 1);
+
+  publish(topics.updateRepullDiscovery, {
+    name: `${entry.displayName} Update (re-pull image)`,
+    unique_id: `portainer_control_${objectId}_update_repull`,
+    command_topic: topics.updateRepullCommand,
+    availability,
+    device,
+    icon: 'mdi:cloud-download'
+  }, true, 1);
+}
+
+function removeStackDiscovery(entry) {
+  const objectId = stackObjectIdForEntry(entry);
+  const topics = stackEntityTopics(objectId);
+  publish(topics.updateDiscovery, '', true, 1);
+  publish(topics.updateRepullDiscovery, '', true, 1);
+}
+
+export function enableStackMqtt(entry) {
+  if (!getMqttConf().enabled || !mqttClient) return;
+  publishStackDiscovery(entry);
+}
+
+export function disableStackMqtt(entry) {
+  if (!getMqttConf().enabled || !mqttClient) return;
+  removeStackDiscovery(entry);
+}
+
 export function publishContainerState(entry, state) {
   const cfg = getMqttConf();
   if (!cfg.enabled || !mqttClient || !entry?.enabled) return;
@@ -134,6 +201,11 @@ export async function syncAllDiscoveryAndStates(getStateForContainer) {
       } catch {}
     }
   }
+
+  const stackSelections = getAllStackSelections();
+  for (const entry of stackSelections) {
+    publishStackDiscovery(entry);
+  }
 }
 
 async function runContainerAction(containerId, action) {
@@ -149,12 +221,32 @@ async function runContainerAction(containerId, action) {
   }
 }
 
+async function runStackUpdate(stackId, pullImage) {
+  if (!updateStackRef) throw new Error('Stack update handler not configured');
+  await updateStackRef(stackId, pullImage);
+}
+
 async function handleButtonCommand(topic) {
   const base = baseTopic();
   const prefix = `${base}/button/`;
   if (!topic.startsWith(prefix) || !topic.endsWith('/set')) return;
 
   const middle = topic.slice(prefix.length, -('/set'.length));
+
+  const stackMatch = middle.match(/^(.+)_update(_repull)?$/);
+  if (stackMatch) {
+    const objectId = stackMatch[1];
+    const pullImage = !!stackMatch[2];
+    const entry = getAllStackSelections().find((item) => stackObjectIdForEntry(item) === objectId);
+    if (!entry) return;
+    try {
+      await runStackUpdate(entry.stackId, pullImage);
+    } catch (err) {
+      console.error('[MQTT] Stack update failed:', err?.message || err);
+    }
+    return;
+  }
+
   const match = middle.match(/^(.+)_(start|stop|restart)$/);
   if (!match) return;
 
@@ -203,6 +295,7 @@ export async function initMqtt(deps) {
   portainerPostRef = deps.portainerPost;
   sseBroadcastRef = deps.sseBroadcast;
   bumpStateVersionRef = deps.bumpStateVersion;
+  updateStackRef = deps.updateStack;
 
   const cfg = getMqttConf();
   if (!cfg.enabled) {
