@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Fix doubled entity names and entity ids in Home Assistant for both container
+  and stack entities. Each entity now uses `has_entity_name` with a short
+  per-function name (Status, Start, Stop, Restart, Update, Update (re-pull
+  image)), so Home Assistant composes the name from the device once (e.g.
+  `Forgejo Server Status` / `sensor.forgejo_server_status`) instead of
+  repeating the display name (`Forgejo Server Forgejo Server Status`).
+
 ## 0.1.6
 
 - Expose stack updates to Home Assistant over MQTT. Enabling **Expose stack

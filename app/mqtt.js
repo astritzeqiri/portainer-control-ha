@@ -71,7 +71,8 @@ function publishDiscovery(entry) {
   const availability = [{ topic: availabilityTopic() }];
 
   publish(topics.statusDiscovery, {
-    name: `${entry.displayName} Status`,
+    name: 'Status',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_status`,
     state_topic: topics.statusState,
     availability,
@@ -80,7 +81,8 @@ function publishDiscovery(entry) {
   }, true, 1);
 
   publish(topics.startDiscovery, {
-    name: `${entry.displayName} Start`,
+    name: 'Start',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_start`,
     command_topic: topics.startCommand,
     availability,
@@ -89,7 +91,8 @@ function publishDiscovery(entry) {
   }, true, 1);
 
   publish(topics.stopDiscovery, {
-    name: `${entry.displayName} Stop`,
+    name: 'Stop',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_stop`,
     command_topic: topics.stopCommand,
     availability,
@@ -98,7 +101,8 @@ function publishDiscovery(entry) {
   }, true, 1);
 
   publish(topics.restartDiscovery, {
-    name: `${entry.displayName} Restart`,
+    name: 'Restart',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_restart`,
     command_topic: topics.restartCommand,
     availability,
@@ -143,7 +147,8 @@ function publishStackDiscovery(entry) {
   const availability = [{ topic: availabilityTopic() }];
 
   publish(topics.updateDiscovery, {
-    name: `${entry.displayName} Update`,
+    name: 'Update',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_update`,
     command_topic: topics.updateCommand,
     availability,
@@ -152,7 +157,8 @@ function publishStackDiscovery(entry) {
   }, true, 1);
 
   publish(topics.updateRepullDiscovery, {
-    name: `${entry.displayName} Update (re-pull image)`,
+    name: 'Update (re-pull image)',
+    has_entity_name: true,
     unique_id: `portainer_control_${objectId}_update_repull`,
     command_topic: topics.updateRepullCommand,
     availability,
