@@ -3,14 +3,25 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import axios from 'axios';
-import { initMqtt, publishContainerState, enableContainerMqtt, disableContainerMqtt } from './mqtt.js';
+import {
+  initMqtt,
+  publishContainerState,
+  enableContainerMqtt,
+  disableContainerMqtt,
+  enableStackMqtt,
+  disableStackMqtt
+} from './mqtt.js';
 import {
   defaultDisplayName,
+  defaultStackDisplayName,
   getAllSelections,
   getSelection,
   getSelectionsForStack,
   upsertSelection,
-  updateDisplayName
+  updateDisplayName,
+  getStackSelection,
+  upsertStackSelection,
+  updateStackDisplayName
 } from './mqtt-selections.js';
 
 const app = express();
@@ -350,6 +361,11 @@ app.get('/stacks/:id/containers', async (req, res) => {
     }
     const rawContainers = await fetchContainersForProject(endpointId, rawStack.Name);
     const stack = normalizeStack(rawStack);
+    const stackSelection = getStackSelection(stack.id);
+    stack.mqtt = {
+      enabled: !!stackSelection?.enabled,
+      displayName: stackSelection?.displayName || defaultStackDisplayName(stack.name)
+    };
     const containers = rawContainers.map(normalizeContainer);
     const enriched = containers.map((container) => withMqttMeta(container, stack));
     publishMqttStatesForStack(stackId, enriched);
@@ -404,6 +420,31 @@ app.patch('/mqtt/selections/:containerId/display-name', (req, res) => {
   }
 });
 
+app.put('/mqtt/stack-selections', (req, res) => {
+  try {
+    const previous = getStackSelection(req.body?.stackId);
+    const entry = upsertStackSelection(req.body || {});
+    if (entry?.enabled) {
+      enableStackMqtt(entry);
+    } else if (previous) {
+      disableStackMqtt(previous);
+    }
+    res.json({ ok: true, entry });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.patch('/mqtt/stack-selections/:stackId/display-name', (req, res) => {
+  try {
+    const entry = updateStackDisplayName(req.params.stackId, req.body?.displayName);
+    enableStackMqtt(entry);
+    res.json({ ok: true, entry });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
 app.post('/stacks/:id/start', async (req, res) => {
   try {
     const endpointId = await resolveEndpointId();
@@ -428,42 +469,44 @@ app.post('/stacks/:id/stop', async (req, res) => {
   }
 });
 
+async function updateStack(stackId, pullImage) {
+  const id = Number(stackId);
+  if (!Number.isFinite(id)) throw new Error('Invalid stack id');
+  const endpointId = await resolveEndpointId();
+
+  const stack = await portainerGet(`/api/stacks/${id}`, { endpointId });
+  if (!stack?.Id) throw new Error('Stack not found');
+
+  const fileRes = await portainerGet(`/api/stacks/${id}/file`);
+  const stackFileContent = fileRes?.StackFileContent;
+  if (!stackFileContent) throw new Error('Unable to read stack file content');
+
+  await portainerPut(
+    `/api/stacks/${id}`,
+    {
+      StackFileContent: stackFileContent,
+      Env: Array.isArray(stack.Env) ? stack.Env : [],
+      Prune: false,
+      PullImage: !!pullImage
+    },
+    { endpointId }
+  );
+
+  bumpStateVersion();
+  sseBroadcast('state', { type: 'stack', id, status: 'running' });
+}
+
 app.post('/stacks/:id/update', async (req, res) => {
   try {
     const stackId = Number(req.params.id);
     if (!Number.isFinite(stackId)) {
       return res.status(400).json({ ok: false, error: 'Invalid stack id' });
     }
-    const pullImage = !!req.body?.pullImage;
-    const endpointId = await resolveEndpointId();
-
-    const stack = await portainerGet(`/api/stacks/${stackId}`, { endpointId });
-    if (!stack?.Id) {
-      return res.status(404).json({ ok: false, error: 'Stack not found' });
-    }
-
-    const fileRes = await portainerGet(`/api/stacks/${stackId}/file`);
-    const stackFileContent = fileRes?.StackFileContent;
-    if (!stackFileContent) {
-      throw new Error('Unable to read stack file content');
-    }
-
-    await portainerPut(
-      `/api/stacks/${stackId}`,
-      {
-        StackFileContent: stackFileContent,
-        Env: Array.isArray(stack.Env) ? stack.Env : [],
-        Prune: false,
-        PullImage: pullImage
-      },
-      { endpointId }
-    );
-
-    bumpStateVersion();
-    sseBroadcast('state', { type: 'stack', id: stackId, status: 'running' });
+    await updateStack(stackId, !!req.body?.pullImage);
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
+    const notFound = String(e?.message || '') === 'Stack not found';
+    res.status(notFound ? 404 : 500).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
@@ -598,6 +641,7 @@ initMqtt({
   portainerPost,
   sseBroadcast,
   bumpStateVersion,
+  updateStack,
   getStateForContainer: fetchContainerState
 });
 

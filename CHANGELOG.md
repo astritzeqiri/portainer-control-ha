@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Expose stack updates to Home Assistant over MQTT. Enabling **Expose stack
+  update in Home Assistant** on a stack creates two HA buttons: **Update** and
+  **Update (re-pull image)**, which trigger a stack redeploy the same way the
+  in-app dialog does.
+
 ## 0.1.5
 
 - Add an **Update the stack** action to the stack detail page, mirroring
