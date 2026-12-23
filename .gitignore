@@ -1,0 +1,16 @@
+app/node_modules/
+app/.vite/
+app/public/assets/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+options.json
+mqtt_selections.json
+mqtt_stack_selections.json

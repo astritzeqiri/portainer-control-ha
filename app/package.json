@@ -1,0 +1,26 @@
+{
+  "name": "portainer-control-js",
+  "version": "0.1.8",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "axios": "1.23.0",
+    "express": "5.3.0",
+    "mqtt": "5.18.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.4.0",
+    "vite": "8.4.5"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

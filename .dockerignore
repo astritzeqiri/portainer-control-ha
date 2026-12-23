@@ -1,0 +1,9 @@
+.git
+.github
+app/node_modules
+app/public/assets
+.env*
+**/.env*
+**/options.json
+**/*.pem
+**/*.key
