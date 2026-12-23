@@ -4,6 +4,9 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    groups:
+      react:
+        patterns: [react, react-dom]
   - package-ecosystem: github-actions
     directory: /
     schedule:
