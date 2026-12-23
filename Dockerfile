@@ -6,7 +6,7 @@ COPY app ./
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine
-ARG BUILD_VERSION=0.1.8
+ARG BUILD_VERSION=0.1.9
 ARG BUILD_ARCH
 LABEL io.hass.version="$BUILD_VERSION" io.hass.type="app" io.hass.arch="$BUILD_ARCH"
 WORKDIR /app

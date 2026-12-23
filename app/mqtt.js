@@ -14,6 +14,7 @@ let portainerPostRef = null;
 let sseBroadcastRef = () => {};
 let bumpStateVersionRef = () => {};
 let updateStackRef = null;
+let reconcileSelectionsRef = async () => {};
 
 export function getClient() {
   return mqttClient;
@@ -203,6 +204,7 @@ export async function syncAllDiscoveryAndStates(getStateForContainer) {
   if (!cfg.enabled || !mqttClient) return;
 
   publish(availabilityTopic(), 'online', true, 1);
+  await reconcileSelectionsRef();
   const selections = getAllSelections();
   for (const entry of selections) {
     if (!uniqueSelection(selections, objectIdForEntry(entry), objectIdForEntry, item => isContainerId(item.containerId))) {
@@ -273,6 +275,8 @@ async function handleButtonCommand(topic, payload, packet) {
 
   const objectId = match[1];
   const action = match[2];
+  // The container may have been recreated outside this app since the last check.
+  await reconcileSelectionsRef();
   const entry = uniqueSelection(getAllSelections(), objectId, objectIdForEntry, item => isContainerId(item.containerId));
   if (!entry) return;
 
@@ -317,6 +321,7 @@ export async function initMqtt(deps) {
   sseBroadcastRef = deps.sseBroadcast;
   bumpStateVersionRef = deps.bumpStateVersion;
   updateStackRef = deps.updateStack;
+  if (deps.reconcileSelections) reconcileSelectionsRef = deps.reconcileSelections;
 
   const cfg = getMqttConf();
   if (!cfg.enabled) {

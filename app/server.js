@@ -18,6 +18,10 @@ import {
   getAllSelections,
   getSelection,
   getSelectionsForStack,
+  objectIdForEntry,
+  planRebinds,
+  rebindSelection,
+  removeSelection,
   upsertSelection,
   updateDisplayName,
   getStackSelection,
@@ -274,6 +278,51 @@ async function publishMqttStatesForStack(stackId, containers) {
   }
 }
 
+// Keep MQTT selections attached to containers that were recreated with a new ID.
+// Never throws: a failed check leaves the selections as they are.
+async function reconcileSelections() {
+  try {
+    const entries = getAllSelections();
+    if (!entries.length) return;
+    const endpointId = await resolveEndpointId();
+    const containers = (await fetchAllContainers(endpointId)).map((raw) => ({
+      ...normalizeContainer(raw),
+      project: raw.Labels?.['com.docker.compose.project'] || ''
+    }));
+    const { rebinds, duplicates } = planRebinds(entries, containers);
+    if (!rebinds.length && !duplicates.length) return;
+
+    // Stack names can repeat across environments, so confirm where each stack lives.
+    const onEndpoint = new Set();
+    for (const stackId of new Set([...rebinds, ...duplicates].map(({ entry }) => entry.stackId))) {
+      if (!isStackId(stackId)) continue;
+      try {
+        const stack = await fetchStackById(stackId);
+        if (Number(stack?.EndpointId) === endpointId) onEndpoint.add(stackId);
+      } catch {}
+    }
+
+    const changed = new Set();
+    for (const { entry, to } of rebinds) {
+      if (onEndpoint.has(entry.stackId) && rebindSelection(entry.containerId, to)) changed.add(to);
+    }
+    for (const { entry, to } of duplicates) {
+      const kept = getSelection(to);
+      if (!onEndpoint.has(entry.stackId) || !kept) continue;
+      removeSelection(entry.containerId);
+      if (objectIdForEntry(kept) !== objectIdForEntry(entry)) disableContainerMqtt(entry);
+      changed.add(to);
+    }
+    for (const id of changed) {
+      const entry = getSelection(id);
+      if (entry) enableContainerMqtt(entry, containers.find((item) => item.id === id)?.state);
+    }
+    if (changed.size) console.log(`[MQTT] Reattached ${changed.size} recreated container(s)`);
+  } catch (e) {
+    console.error('[MQTT] Unable to check for recreated containers:', e?.message || e);
+  }
+}
+
 const sseClients = new Set();
 
 function sseBroadcast(eventName, data) {
@@ -372,6 +421,8 @@ app.get('/stacks/:id/containers', async (req, res) => {
       return res.status(404).json({ error: 'Stack not found' });
     }
     const rawContainers = await fetchContainersForProject(endpointId, rawStack.Name);
+    const liveIds = new Set(rawContainers.map((item) => item.Id));
+    if (getSelectionsForStack(stackId).some((entry) => !liveIds.has(entry.containerId))) await reconcileSelections();
     const stack = normalizeStack(rawStack);
     const stackSelection = getStackSelection(stack.id);
     stack.mqtt = {
@@ -533,6 +584,7 @@ async function updateStack(stackId, pullImage) {
     { endpointId }
   );
 
+  await reconcileSelections();
   bumpStateVersion();
   sseBroadcast('state', { type: 'stack', id, status: 'running' });
 }
@@ -687,6 +739,7 @@ initMqtt({
   sseBroadcast,
   bumpStateVersion,
   updateStack,
+  reconcileSelections,
   getStateForContainer: fetchContainerState
 });
 

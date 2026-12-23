@@ -91,6 +91,49 @@ export function updateDisplayName(containerId, displayName) {
   return entry;
 }
 
+// Recreating a container changes its ID but keeps its name and Compose project.
+// Decide which selections should follow their container to its new ID, and which
+// are duplicates of a selection that already covers that container.
+export function planRebinds(entries, containers) {
+  const liveIds = new Set(containers.map((item) => item.id));
+  const claimed = new Set(entries.filter((entry) => liveIds.has(entry.containerId)).map((entry) => entry.containerId));
+  const rebinds = [];
+  const duplicates = [];
+  // Newest first: if several stale selections match, the latest one wins.
+  for (const entry of [...entries].reverse()) {
+    if (liveIds.has(entry.containerId) || !entry.stackName || !entry.containerName) continue;
+    const project = String(entry.stackName).toLowerCase();
+    const match = containers.find((item) =>
+      item.name === entry.containerName && String(item.project || '').toLowerCase() === project);
+    if (!match) continue;
+    if (claimed.has(match.id)) {
+      duplicates.push({ entry, to: match.id });
+    } else {
+      claimed.add(match.id);
+      rebinds.push({ entry, to: match.id });
+    }
+  }
+  return { rebinds, duplicates };
+}
+
+export function rebindSelection(fromId, toId) {
+  if (!isContainerId(toId)) throw new Error('Invalid container id');
+  const store = readStore();
+  const entry = store.entries?.[fromId];
+  if (!entry || store.entries[toId]) return null;
+  delete store.entries[fromId];
+  store.entries[toId] = { ...entry, containerId: toId, objectId: objectIdForEntry(entry) };
+  writeStore(store);
+  return store.entries[toId];
+}
+
+export function removeSelection(containerId) {
+  const store = readStore();
+  if (!store.entries?.[containerId]) return;
+  delete store.entries[containerId];
+  writeStore(store);
+}
+
 function readStackStore() {
   try {
     const raw = fs.readFileSync(STACK_SELECTIONS_PATH, 'utf-8');

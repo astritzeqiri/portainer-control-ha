@@ -32,6 +32,8 @@ Use Home Assistant's app store update controls. Existing private-repository user
 
 Existing unique MQTT selections preserve their original object IDs. New selections use stable resource IDs. If existing selections collide, their commands are blocked and colliding discovery entries are removed on reconnect. Disable and re-enable those selections to recreate independent entities; update any affected automations.
 
+When a container is recreated, for example by a stack update, its selection follows it as long as the stack and container name stay the same. If either changes, select the container again.
+
 ## Security
 
 The app is accessible only through Home Assistant Ingress. Do not map the web port or publish it directly on the Internet. Credentials are stored in Home Assistant app configuration. Use least privilege for your Portainer account and review which containers are exposed to MQTT.

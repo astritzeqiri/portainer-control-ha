@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.9
+
+- Keep Home Assistant entities working after a stack update recreates a
+  container. Entities now follow the container to its new ID and keep their
+  names, entity IDs and automations.
+- Remove leftover duplicate entities for containers that were selected again
+  after being recreated.
+- Upgrade the web interface to React 19.
+
 ## 0.1.8
 
 - First public release.
